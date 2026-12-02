@@ -24,7 +24,15 @@ app.use(helmet({
       defaultSrc: ["'self'"],
       scriptSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
-      imgSrc: ["'self'", "https://cdn.akamai.steamstatic.com", "https://steamcdn-a.akamaihd.net", "data:"],
+      imgSrc: [
+  "'self'",
+  "https://cdn.akamai.steamstatic.com",
+  "https://steamcdn-a.akamaihd.net",
+  "https://avatars.akamai.steamstatic.com",
+  "https://avatars.steamstatic.com",
+  "https://community.cloudflare.steamstatic.com",
+  "data:"
+],
       connectSrc: ["'self'"],
       objectSrc: ["'none'"],
       upgradeInsecureRequests: []
