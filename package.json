@@ -1,0 +1,21 @@
+{
+  "name": "steam-roulette-public",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Public Steam Roulette web app with Steam OpenID login",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "express-session": "^1.18.1",
+    "passport": "^0.7.0",
+    "passport-steam": "^1.0.18",
+    "helmet": "^8.0.0",
+    "express-rate-limit": "^7.5.0"
+  }
+}

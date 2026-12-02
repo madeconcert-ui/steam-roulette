@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#090a12"><title>Steam Roulette</title>
+<style>
+:root{--bg:#090a12;--panel:#131522;--muted:#9298b2;--purple:#8d5cff;--line:#292d42}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#29204d 0%,var(--bg) 55%);color:#f4f5ff;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+main{max-width:620px;margin:auto;padding:20px 16px 42px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:26px}.brand{font-weight:950;letter-spacing:1.6px}.brand span{color:#a98aff}.login{background:#1b2838;border:1px solid #456080;border-radius:12px;padding:10px 13px;color:white;font-weight:800;text-decoration:none;font-size:12px}
+.user{display:none;align-items:center;gap:8px;font-size:12px;color:#c5c9db}.user img{width:28px;height:28px;border-radius:50%}.logout{background:none;color:#a9aeca;border:0;text-decoration:underline;font-size:11px}
+h1{font-size:34px;line-height:1.02;margin:0 0 8px;letter-spacing:-1.3px}.sub{color:var(--muted);font-size:13px;margin:0 0 18px}
+.notice{display:none;padding:12px;border-radius:12px;background:#30251a;border:1px solid #76532d;color:#ffd9a3;font-size:12px;line-height:1.5;margin:12px 0}
+.wheel-wrap{position:relative;width:min(88vw,440px);aspect-ratio:1;margin:8px auto 16px;filter:drop-shadow(0 15px 35px #0009)}canvas{width:100%;height:100%;display:block}.pointer{position:absolute;z-index:2;top:-7px;left:50%;transform:translateX(-50%);border-left:15px solid transparent;border-right:15px solid transparent;border-top:30px solid white;filter:drop-shadow(0 3px 4px #000)}
+.hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:21%;aspect-ratio:1;border-radius:50%;background:linear-gradient(145deg,#282c43,#10121e);border:4px solid #e8e4ff;box-shadow:0 0 0 5px #8d5cff55;display:grid;place-items:center;font-size:14px;font-weight:950}
+button{border:0;color:white;font:inherit;font-weight:800;cursor:pointer}.spin{width:100%;padding:17px;border-radius:16px;background:linear-gradient(100deg,#7547e8,#a34cff 55%,#397bff);font-size:17px;box-shadow:0 8px 25px #7849df55}.spin:disabled{opacity:.4}
+.result{display:none;margin-top:16px;background:linear-gradient(135deg,#211b3c,#151a2a);border:1px solid #6849a5;border-radius:18px;padding:16px;gap:13px;align-items:center}.result.show{display:flex}.cover{width:88px;height:118px;object-fit:cover;border-radius:10px;background:#25283a}.eyebrow{font-size:10px;letter-spacing:1.5px;color:#bba5ff;font-weight:900}.winner{font-size:21px;font-weight:900;margin:6px 0 12px}.actions{display:flex;gap:8px}.actions a,.actions button{text-align:center;text-decoration:none;padding:10px;border-radius:10px;font-size:12px}.steam{background:#e8eaff;color:#171827}.again{background:#34304a}
+.panel{margin-top:22px;padding:15px;background:#111421;border:1px solid var(--line);border-radius:18px}.panel h2{font-size:15px;margin:0 0 7px}.muted{color:var(--muted);font-size:12px;line-height:1.5}.toolbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}.small{background:#292d42;padding:10px 12px;border-radius:10px;font-size:12px}.stats{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:12px}.stats b{color:#fff}.filters{display:flex;gap:7px;flex-wrap:wrap;margin-top:13px}.filter{background:#24283a;color:#c4c8db;border:1px solid #373c55;border-radius:20px;padding:7px 10px;font-size:11px}.filter.active{background:#573aa0;border-color:#9670ec;color:white}
+.empty{text-align:center;padding:24px 12px;color:#aab0c7}.empty strong{display:block;color:white;font-size:16px;margin-bottom:7px}
+@media(min-width:500px){main{padding-top:30px}}
+</style></head><body><main>
+<div class="top"><div class="brand">STEAM <span>ROULETTE</span></div><a class="login" id="login" href="/auth/steam">Войти через Steam</a><div class="user" id="user"><img id="avatar"><span id="username"></span><button class="logout" id="logout">Выйти</button></div></div>
+<h1>Во что играем<br>сегодня?</h1><p class="sub">Твоя библиотека. Одно колесо. Никаких мучительных выборов.</p>
+<div class="notice" id="notice"></div>
+<div class="empty" id="empty"><strong>Сначала подключи Steam</strong>Войди через официальный Steam, чтобы загрузить свою библиотеку.</div>
+<div class="wheel-wrap" id="wheelWrap" hidden><div class="pointer"></div><canvas id="wheel" width="900" height="900"></canvas><div class="hub">SPIN</div></div>
+<button class="spin" id="spin" disabled>КРУТИТЬ КОЛЕСО</button>
+<section class="result" id="result"><img class="cover" id="cover"><div style="min-width:0"><div class="eyebrow">ТВОЯ ИГРА НА СЕГОДНЯ</div><div class="winner" id="winner"></div><div class="actions"><a class="steam" id="steamLink" target="_blank" rel="noopener">Страница игры ↗</a><button class="again" id="again">Ещё раз</button></div></div></section>
+<section class="panel"><h2>Библиотека</h2><div class="muted" id="libraryText">После входа здесь появятся твои игры.</div><div class="toolbar"><span class="muted" id="count">0 игр</span><button class="small" id="refresh" hidden>↻ Обновить список</button></div>
+<div class="filters" id="filters" hidden><button class="filter active" data-filter="all">Все игры</button><button class="filter" data-filter="unplayed">Не выпадали</button><button class="filter" data-filter="played">Уже выпадали</button><button class="filter" data-filter="short">До 10 часов</button></div>
+<div class="stats"><span>Выпало: <b id="playedCount">0</b></span><button class="logout" id="reset">Сбросить историю</button></div>
+<div class="muted" id="history" style="margin-top:10px">История пока пустая.</div></section>
+</main><script src="/app.js"></script></body></html>
