@@ -1,14 +1,350 @@
-const $=id=>document.getElementById(id);
-let allGames=[],games=[],played=JSON.parse(localStorage.getItem("sr-played")||"[]"),rotation=0,busy=false,filter="all";
-const colors=["#7549d8","#2664a8","#c34d9a","#247d82","#b36b32","#4754b8","#a04455","#38745a","#6d55a7","#92702c"];
-function notice(t){$("notice").textContent=t;$("notice").style.display="block"}
-function hideNotice(){$("notice").style.display="none"}
-async function api(url,opts={}){const r=await fetch(url,{credentials:"same-origin",...opts});const d=await r.json();if(!r.ok)throw Error(d.error||"Ошибка запроса");return d}
-function draw(){const c=$("wheel"),ctx=c.getContext("2d"),n=Math.max(games.length,1),cx=450,cy=450,r=420;ctx.clearRect(0,0,900,900);ctx.save();ctx.translate(cx,cy);ctx.rotate(rotation);for(let i=0;i<n;i++){let a=-Math.PI/2+i*2*Math.PI/n,b=a+2*Math.PI/n;ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,r,a,b);ctx.closePath();ctx.fillStyle=colors[i%colors.length];ctx.fill();ctx.strokeStyle="#111321";ctx.lineWidth=5;ctx.stroke();if(games.length){ctx.save();ctx.rotate(a+Math.PI/n);ctx.textAlign="right";ctx.fillStyle="#fff";ctx.font=`bold ${Math.max(14,Math.min(25,240/n))}px system-ui`;let s=games[i].name;if(s.length>22)s=s.slice(0,20)+"…";ctx.shadowColor="#0008";ctx.shadowBlur=5;ctx.fillText(s,r-28,9);ctx.restore()}}ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.strokeStyle="#d8caff";ctx.lineWidth=9;ctx.stroke();ctx.restore()}
-function render(){const done=new Set(played);games=allGames.filter(g=>filter==="unplayed"?!done.has(g.appid):filter==="played"?done.has(g.appid):filter==="short"?(g.playtime||0)<600: true);$("count").textContent=`${games.length} из ${allGames.length} игр`;$("playedCount").textContent=played.length;$("history").textContent=played.length?played.slice(-8).reverse().map(id=>allGames.find(g=>g.appid===id)?.name).filter(Boolean).join(" • "):"История пока пустая.";$("spin").disabled=!games.length||busy;draw()}
-async function boot(){try{const me=await api("/api/me");if(!me.loggedIn)return;$("login").hidden=true;$("user").style.display="flex";$("username").textContent=me.displayName;$("avatar").src=me.avatar||"";$("empty").hidden=true;$("wheelWrap").hidden=false;$("refresh").hidden=false;$("filters").hidden=false;$("libraryText").textContent="Игры загружаются…";await getGames()}catch(e){notice(e.message)}}
-async function getGames(force=false){hideNotice();$("libraryText").textContent="Загружаем игры из Steam…";try{if(force)await api("/api/games/refresh",{method:"POST"});const d=await api("/api/games");allGames=d.games;const valid=new Set(allGames.map(g=>g.appid));played=played.filter(id=>valid.has(id));localStorage.setItem("sr-played",JSON.stringify(played));$("libraryText").textContent="Библиотека подключена. Игры не покидают твой аккаунт, сайт хранит только локальную историю выпадений.";render()}catch(e){$("libraryText").textContent="Не получилось загрузить библиотеку.";notice(e.message);$("spin").disabled=true}}
-function spin(){if(busy||!games.length)return;busy=true;render();$("result").classList.remove("show");const available=games.filter(g=>!played.includes(g.appid));const pool=available.length?available:games;const chosen=pool[Math.floor(Math.random()*pool.length)],idx=games.findIndex(g=>g.appid===chosen.appid),n=games.length,target=-Math.PI/2-(idx+.5)*2*Math.PI/n;let cur=((rotation%(2*Math.PI))+2*Math.PI)%(2*Math.PI),delta=target-cur;while(delta<0)delta+=2*Math.PI;delta+=Math.PI*2*(6+Math.random()*3);const start=rotation,duration=5000,t0=performance.now();function frame(now){let p=Math.min(1,(now-t0)/duration),ease=1-Math.pow(1-p,5);rotation=start+delta*ease;draw();if(p<1)requestAnimationFrame(frame);else{busy=false;played.push(chosen.appid);localStorage.setItem("sr-played",JSON.stringify(played));$("winner").textContent=chosen.name;$("cover").src=chosen.capsule;$("cover").onerror=()=>{$("cover").src=chosen.icon||""};$("steamLink").href=`https://store.steampowered.com/app/${chosen.appid}/`;$("result").classList.add("show");render()}}requestAnimationFrame(frame)}
-$("spin").onclick=spin;$("again").onclick=spin;$("refresh").onclick=()=>getGames(true);$("reset").onclick=()=>{played=[];localStorage.setItem("sr-played","[]");render()};$("logout").onclick=async()=>{await fetch("/auth/logout",{method:"POST"}).catch(()=>{});location.href="/"};
-document.querySelectorAll(".filter").forEach(b=>b.onclick=()=>{document.querySelectorAll(".filter").forEach(x=>x.classList.remove("active"));b.classList.add("active");filter=b.dataset.filter;render()});
+
+const $ = id => document.getElementById(id);
+
+let allGames = [];
+let games = [];
+let played = JSON.parse(localStorage.getItem("sr-played") || "[]");
+let busy = false;
+let filter = "all";
+
+function notice(t) {
+  $("notice").textContent = t;
+  $("notice").style.display = "block";
+}
+
+function hideNotice() {
+  $("notice").style.display = "none";
+}
+
+async function api(url, opts = {}) {
+  const r = await fetch(url, {
+    credentials: "same-origin",
+    ...opts
+  });
+  const d = await r.json();
+  if (!r.ok) throw Error(d.error || "Ошибка запроса");
+  return d;
+}
+
+// Превращаем старое колесо в ленту открытия кейса
+function setupCase() {
+  const wrap = $("wheelWrap");
+
+  wrap.innerHTML = `
+    <div class="case-pointer"></div>
+    <div class="case-viewport" id="caseViewport">
+      <div class="case-track" id="caseTrack"></div>
+    </div>
+    <div class="case-label">STEAM CASE OPENING</div>
+  `;
+
+  const style = document.createElement("style");
+  style.textContent = `
+    .wheel-wrap {
+      width: 100%;
+      aspect-ratio: auto;
+      margin: 24px auto;
+      filter: none;
+      position: relative;
+      padding-top: 20px;
+    }
+
+    .case-viewport {
+      width: 100%;
+      height: 205px;
+      overflow: hidden;
+      position: relative;
+      border-radius: 14px;
+      border: 1px solid #39334f;
+      background: linear-gradient(180deg,#171627,#0d101b);
+      box-shadow: inset 0 0 35px #000b, 0 12px 35px #0007;
+    }
+
+    .case-viewport:before,
+    .case-viewport:after {
+      content: "";
+      position: absolute;
+      z-index: 3;
+      top: 0;
+      bottom: 0;
+      width: 55px;
+      pointer-events: none;
+    }
+
+    .case-viewport:before {
+      left: 0;
+      background: linear-gradient(90deg,#0d101b,transparent);
+    }
+
+    .case-viewport:after {
+      right: 0;
+      background: linear-gradient(270deg,#0d101b,transparent);
+    }
+
+    .case-track {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0;
+      transform: translateX(0);
+      will-change: transform;
+    }
+
+    .case-card {
+      flex: 0 0 116px;
+      width: 116px;
+      height: 172px;
+      overflow: hidden;
+      position: relative;
+      border-radius: 9px;
+      background: linear-gradient(145deg,#292b43,#151827);
+      border: 1px solid #55516d;
+      box-shadow: 0 5px 15px #0008;
+    }
+
+    .case-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .case-card span {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 22px 5px 8px;
+      background: linear-gradient(transparent,#080911 85%);
+      color: white;
+      text-align: center;
+      font-size: 10px;
+      line-height: 1.2;
+      font-weight: 900;
+      text-shadow: 0 2px 4px #000;
+    }
+
+    .case-pointer {
+      position: absolute;
+      z-index: 5;
+      top: 7px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 12px solid transparent;
+      border-right: 12px solid transparent;
+      border-top: 19px solid #fff;
+      filter: drop-shadow(0 2px 5px #000);
+    }
+
+    .case-label {
+      text-align: center;
+      color: #777b98;
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 3px;
+      margin-top: 10px;
+    }
+
+    .case-card.selected {
+      border: 2px solid #b58aff;
+      box-shadow: 0 0 25px #965cffaa;
+    }
+
+    @media(max-width:400px) {
+      .case-viewport { height: 185px; }
+      .case-card { flex-basis: 104px; width:104px; height:154px; }
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+function render() {
+  const done = new Set(played);
+
+  games = allGames.filter(g =>
+    filter === "unplayed" ? !done.has(g.appid) :
+    filter === "played" ? done.has(g.appid) :
+    filter === "short" ? (g.playtime || 0) < 600 :
+    true
+  );
+
+  $("count").textContent = `${games.length} из ${allGames.length} игр`;
+  $("playedCount").textContent = played.length;
+
+  $("history").textContent = played.length
+    ? played.slice(-8).reverse()
+        .map(id => allGames.find(g => g.appid === id)?.name)
+        .filter(Boolean).join(" • ")
+    : "История пока пустая.";
+
+  $("spin").disabled = !games.length || busy;
+}
+
+function makeCard(game) {
+  const card = document.createElement("div");
+  card.className = "case-card";
+
+  const img = document.createElement("img");
+  img.src = game.capsule || "";
+  img.alt = game.name;
+  img.loading = "eager";
+
+  img.onerror = () => {
+    img.src = game.icon || "";
+  };
+
+  const name = document.createElement("span");
+  name.textContent = game.name;
+
+  card.append(img, name);
+  return card;
+}
+
+function spin() {
+  if (busy || !games.length) return;
+
+  busy = true;
+  $("spin").disabled = true;
+  $("result").classList.remove("show");
+
+  const available = games.filter(g => !played.includes(g.appid));
+  const pool = available.length ? available : games;
+
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
+  const targetIndex = 58;
+  const totalCards = 76;
+  const sequence = [];
+
+  for (let i = 0; i < totalCards; i++) {
+    sequence.push(games[Math.floor(Math.random() * games.length)]);
+  }
+
+  sequence[targetIndex] = chosen;
+
+  const track = $("caseTrack");
+  const viewport = $("caseViewport");
+
+  track.innerHTML = "";
+  sequence.forEach(game => track.appendChild(makeCard(game)));
+
+  track.style.transition = "none";
+  track.style.transform = "translateX(0px)";
+
+  const cardWidth = 116;
+  const gap = 10;
+  const cardCenter = targetIndex * (cardWidth + gap) + cardWidth / 2;
+  const targetX = cardCenter - viewport.clientWidth / 2;
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      track.style.transition =
+        "transform 6s cubic-bezier(0.08, 0.72, 0.08, 1)";
+
+      track.style.transform = `translateX(-${targetX}px)`;
+    });
+  });
+
+  setTimeout(() => {
+    busy = false;
+
+    const winnerCard = track.children[targetIndex];
+    if (winnerCard) winnerCard.classList.add("selected");
+
+    played.push(chosen.appid);
+    localStorage.setItem("sr-played", JSON.stringify(played));
+
+    $("winner").textContent = chosen.name;
+    $("cover").src = chosen.capsule;
+    $("cover").onerror = () => {
+      $("cover").src = chosen.icon || "";
+    };
+
+    $("steamLink").href =
+      `https://store.steampowered.com/app/${chosen.appid}/`;
+
+    $("result").classList.add("show");
+    render();
+  }, 6200);
+}
+
+async function getGames(force = false) {
+  hideNotice();
+  $("libraryText").textContent = "Загружаем игры из Steam…";
+
+  try {
+    if (force) {
+      await api("/api/games/refresh", { method: "POST" });
+    }
+
+    const d = await api("/api/games");
+    allGames = d.games;
+
+    const valid = new Set(allGames.map(g => g.appid));
+    played = played.filter(id => valid.has(id));
+
+    localStorage.setItem("sr-played", JSON.stringify(played));
+
+    $("libraryText").textContent =
+      "Библиотека подключена. История выпадений хранится в этом браузере.";
+
+    render();
+  } catch (e) {
+    $("libraryText").textContent = "Не получилось загрузить библиотеку.";
+    notice(e.message);
+    $("spin").disabled = true;
+  }
+}
+
+async function boot() {
+  setupCase();
+
+  try {
+    const me = await api("/api/me");
+    if (!me.loggedIn) return;
+
+    $("login").hidden = true;
+    $("user").style.display = "flex";
+    $("username").textContent = me.displayName;
+    $("avatar").src = me.avatar || "";
+
+    $("empty").hidden = true;
+    $("wheelWrap").hidden = false;
+    $("refresh").hidden = false;
+    $("filters").hidden = false;
+
+    await getGames();
+  } catch (e) {
+    notice(e.message);
+  }
+}
+
+$("spin").onclick = spin;
+$("again").onclick = spin;
+$("refresh").onclick = () => getGames(true);
+
+$("reset").onclick = () => {
+  played = [];
+  localStorage.setItem("sr-played", "[]");
+  render();
+};
+
+$("logout").onclick = async () => {
+  await fetch("/auth/logout", { method: "POST" }).catch(() => {});
+  location.href = "/";
+};
+
+document.querySelectorAll(".filter").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll(".filter")
+      .forEach(x => x.classList.remove("active"));
+
+    b.classList.add("active");
+    filter = b.dataset.filter;
+    render();
+  };
+});
+
 boot();
